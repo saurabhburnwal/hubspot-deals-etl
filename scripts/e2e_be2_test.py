@@ -74,14 +74,16 @@ def main():
     print(f"[PASS] Parallel 8-resource dlt ingestion completed ({payload['job']['total_records']} records)")
 
     # 2. Verify MinIO Parquet paths match /hubspot/{resource_name}/year=YYYY/month=MM/*.parquet
-    _, minio_res = http("GET", "/api/be2/minio/files?prefix=hubspot/")
-    parquet_keys = [f["key"] for f in minio_res["files"] if f["key"].endswith(".parquet")]
     expected_resources = ("contacts", "companies", "deals", "tickets", "line_items", "engagements", "pipelines", "owners")
+    total_parquet = 0
     for rname in expected_resources:
+        _, minio_res = http("GET", f"/api/be2/minio/files?prefix=hubspot/{rname}/")
+        keys = [f["key"] for f in minio_res["files"] if f["key"].endswith(".parquet")]
         pattern = re.compile(rf"^hubspot/{rname}/year=\d{{4}}/month=\d{{2}}/.+\.parquet$")
-        matches = [k for k in parquet_keys if pattern.match(k)]
-        assert matches, f"Missing Parquet files matching /hubspot/{rname}/year=YYYY/month=MM/ in {parquet_keys[:10]}"
-    print(f"[PASS] MinIO has {len(parquet_keys)} Parquet files organized under hubspot/<resource>/year=YYYY/month=MM/")
+        matches = [k for k in keys if pattern.match(k)]
+        assert matches, f"Missing Parquet files matching /hubspot/{rname}/year=YYYY/month=MM/ in {keys[:10]}"
+        total_parquet += len(matches)
+    print(f"[PASS] MinIO has {total_parquet} Parquet files organized under hubspot/<resource>/year=YYYY/month=MM/")
 
     # 3. Verify ClickHouse tables & curated analytical view v_hubspot_deal_pipeline
     _, counts = http("GET", "/api/be2/clickhouse/counts")

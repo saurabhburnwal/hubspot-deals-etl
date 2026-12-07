@@ -396,18 +396,19 @@ class HubSpotLakehouseService:
                 if exc.response.get("Error", {}).get("Code", "") not in ("BucketAlreadyOwnedByYou", "BucketAlreadyExists"):
                     raise
 
-    def list_minio_files(self, prefix: str = "hubspot/") -> List[Dict[str, Any]]:
+    def list_minio_files(self, prefix: str = "hubspot/", max_keys: int = 5000) -> List[Dict[str, Any]]:
         self.ensure_bucket()
         s3 = self._s3()
         items: List[Dict[str, Any]] = []
         paginator = s3.get_paginator("list_objects_v2")
-        for page in paginator.paginate(Bucket=self.cfg.MINIO_BUCKET, Prefix=prefix, PaginationConfig={"MaxItems": 500}):
+        for page in paginator.paginate(Bucket=self.cfg.MINIO_BUCKET, Prefix=prefix, PaginationConfig={"MaxItems": max_keys}):
             for obj in page.get("Contents", []):
                 items.append({
                     "key": obj["Key"],
                     "size_bytes": obj["Size"],
                     "last_modified": obj["LastModified"].isoformat(),
                 })
+        items.sort(key=lambda x: x["last_modified"], reverse=True)
         return items
 
     def preview_minio_file(self, key: str, max_rows: int = 20) -> Dict[str, Any]:
