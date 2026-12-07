@@ -11,6 +11,7 @@ Supports:
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
 from datetime import datetime, timezone
+import io
 import json
 import logging
 import os
@@ -24,6 +25,7 @@ import boto3
 from botocore.client import Config as BotoConfig
 from botocore.exceptions import ClientError
 import dlt
+import pyarrow.parquet as pq
 
 from config import get_config
 from services.clickhouse_service import HubSpotClickHouseService
@@ -407,6 +409,25 @@ class HubSpotLakehouseService:
                     "last_modified": obj["LastModified"].isoformat(),
                 })
         return items
+
+    def preview_minio_file(self, key: str, max_rows: int = 20) -> Dict[str, Any]:
+        s3 = self._s3()
+        raw = s3.get_object(Bucket=self.cfg.MINIO_BUCKET, Key=key)["Body"].read()
+        pf = pq.ParquetFile(io.BytesIO(raw))
+        table = pf.read()
+        codec = pf.metadata.row_group(0).column(0).compression if pf.metadata.num_row_groups > 0 else "UNKNOWN"
+        rows = [
+            {k: (v.isoformat() if hasattr(v, "isoformat") else v) for k, v in r.items()}
+            for r in table.slice(0, max_rows).to_pylist()
+        ]
+        return {
+            "key": key,
+            "format": "parquet",
+            "compression": codec,
+            "total_rows": table.num_rows,
+            "columns": table.column_names,
+            "rows": rows,
+        }
 
     def _dlt_destination(self):
         return dlt.destinations.filesystem(

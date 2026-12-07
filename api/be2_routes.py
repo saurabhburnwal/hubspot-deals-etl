@@ -106,6 +106,17 @@ def be2_minio_files():
         return jsonify({"success": False, "error": str(exc)}), 500
 
 
+@be2_bp.route("/api/be2/minio/preview", methods=["GET"])
+def be2_minio_preview():
+    key = request.args.get("key", "")
+    if not key:
+        return jsonify({"success": False, "error": "Missing key parameter"}), 400
+    try:
+        return jsonify(get_lakehouse().preview_minio_file(key))
+    except Exception as exc:
+        return jsonify({"success": False, "error": str(exc)}), 500
+
+
 @be2_bp.route("/api/be2/clickhouse/counts", methods=["GET"])
 def be2_ch_counts():
     try:

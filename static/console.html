@@ -61,6 +61,7 @@
   </header>
 
   <main>
+    <div id="toastBar" style="display:none;padding:9px 14px;border-radius:8px;font-size:13px;font-weight:500;border:1px solid var(--border)"></div>
     <section class="kpis">
       <div class="card"><div class="kpi-label">Lakehouse Health</div><div class="kpi-val" id="kpiHealth">...</div></div>
       <div class="card"><div class="kpi-label">Parallel Jobs</div><div class="kpi-val" id="kpiJobs">0</div></div>
@@ -96,7 +97,13 @@
 
     <section class="grid-2">
       <div class="card">
-        <h2><span>ClickHouse Analytical View Query</span><button class="sm sec" onclick="runView()">Query v_hubspot_deal_pipeline</button></h2>
+        <h2>
+          <span>ClickHouse Analytical View Query</span>
+          <div class="controls">
+            <button class="sm sec" onclick="runView()">Query v_hubspot_deal_pipeline</button>
+            <button class="sm sec" onclick="runOwnerView()">Owner Summary</button>
+          </div>
+        </h2>
         <div class="controls" style="margin-bottom:8px">
           <input id="sqlInput" style="flex:1" value="SELECT deal_id, dealname, amount, stage_label, pipeline_label, company_name, owner_name FROM v_hubspot_deal_pipeline LIMIT 15" />
           <button class="sm" onclick="runSql()">Run SQL</button>
@@ -104,13 +111,27 @@
         <pre id="chPre">Click Query v_hubspot_deal_pipeline...</pre>
       </div>
       <div class="card">
-        <h2><span>MinIO Parquet Files (/hubspot/...)</span></h2>
-        <div class="scroll">
+        <h2>
+          <span>MinIO Parquet Files (/hubspot/...)</span>
+          <select id="minioPrefix" onchange="refreshAll()" style="background:#0a0f1c;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px;font-size:12px">
+            <option value="hubspot/">All Resources (hubspot/)</option>
+            <option value="hubspot/deals/">deals</option>
+            <option value="hubspot/companies/">companies</option>
+            <option value="hubspot/contacts/">contacts</option>
+            <option value="hubspot/tickets/">tickets</option>
+            <option value="hubspot/line_items/">line_items</option>
+            <option value="hubspot/engagements/">engagements</option>
+            <option value="hubspot/pipelines/">pipelines</option>
+            <option value="hubspot/owners/">owners</option>
+          </select>
+        </h2>
+        <div class="scroll" style="max-height:140px;margin-bottom:10px">
           <table>
-            <thead><tr><th>Object Key</th><th>Size</th></tr></thead>
+            <thead><tr><th>Object Key</th><th>Size</th><th>Preview</th></tr></thead>
             <tbody id="minioBody"></tbody>
           </table>
         </div>
+        <pre id="minioPreview" style="max-height:120px">Click Preview on any Parquet file...</pre>
       </div>
     </section>
   </main>
@@ -124,6 +145,15 @@
     }
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 
+    function showToast(msg, isErr = false) {
+      const el = document.getElementById('toastBar');
+      el.style.display = 'block';
+      el.style.background = isErr ? 'rgba(239,68,68,.16)' : 'rgba(249,115,22,.14)';
+      el.style.borderColor = isErr ? '#ef4444' : '#f97316';
+      el.style.color = isErr ? '#fca5a5' : '#fed7aa';
+      el.textContent = msg;
+    }
+
     async function api(url, opts) {
       const r = await fetch(`${BASE}${url}`, opts);
       const d = await r.json();
@@ -132,49 +162,84 @@
     }
 
     async function startJob() {
-      const org = document.getElementById('orgInput').value.trim() || 'be2_tenant';
-      const token = document.getElementById('tokenInput').value.trim() || 'pat-mock-valid';
-      const res = await api('/api/be2/jobs/start', {
-        method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({organizationId: org, accessToken: token})
-      });
-      selectedJob = res.job.job_id;
-      await refreshAll();
+      try {
+        const org = document.getElementById('orgInput').value.trim() || 'be2_tenant';
+        const token = document.getElementById('tokenInput').value.trim() || 'pat-mock-valid';
+        const res = await api('/api/be2/jobs/start', {
+          method: 'POST', headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({organizationId: org, accessToken: token})
+        });
+        selectedJob = res.job.job_id;
+        showToast(`Triggered 8-resource dlt Lakehouse sync ${res.job.job_id}`);
+        await refreshAll();
+      } catch (e) { showToast(`Start failed: ${e.message}`, true); }
     }
 
-    async function pauseJob(id, ev) { ev.stopPropagation(); await api(`/api/be2/jobs/${encodeURIComponent(id)}/pause`, {method: 'POST'}); await refreshAll(); }
+    async function pauseJob(id, ev) {
+      ev.stopPropagation();
+      try {
+        await api(`/api/be2/jobs/${encodeURIComponent(id)}/pause`, {method: 'POST'});
+        showToast(`Paused BE-2 job ${id} cleanly`);
+        await refreshAll();
+      } catch (e) { showToast(`Pause failed: ${e.message}`, true); }
+    }
     async function resumeJob(id, ev) {
       ev.stopPropagation();
-      const token = document.getElementById('tokenInput').value.trim() || 'pat-mock-valid';
-      await api(`/api/be2/jobs/${encodeURIComponent(id)}/resume`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({accessToken: token})});
-      await refreshAll();
+      try {
+        const token = document.getElementById('tokenInput').value.trim() || 'pat-mock-valid';
+        await api(`/api/be2/jobs/${encodeURIComponent(id)}/resume`, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({accessToken: token})});
+        showToast(`Resumed BE-2 job ${id} from checkpoint`);
+        await refreshAll();
+      } catch (e) { showToast(`Resume failed: ${e.message}`, true); }
     }
 
     async function selectJob(id) {
-      selectedJob = id;
-      document.getElementById('selJob').textContent = id;
-      const d = await api(`/api/be2/jobs/${encodeURIComponent(id)}`);
-      document.getElementById('cpBody').innerHTML = (d.job.checkpoints || []).map(c => `
-        <tr>
-          <td class="mono">${esc(c.resource_name)}</td>
-          <td><span class="badge badge-${esc(c.status)}">${esc(c.status)}</span></td>
-          <td>${Number(c.record_offset || 0)}</td>
-          <td class="mono">${esc(c.after_cursor || '-')}</td>
-          <td class="mono">${esc((c.cursor_updated_at || '').slice(0, 19))}</td>
-        </tr>
-      `).join('');
-      document.getElementById('logsPre').textContent = (d.logs || []).map(l => `[${l.timestamp.slice(11,19)}] ${l.message}`).join('\n') || 'No logs.';
+      try {
+        selectedJob = id;
+        document.getElementById('selJob').textContent = id;
+        const d = await api(`/api/be2/jobs/${encodeURIComponent(id)}`);
+        document.getElementById('cpBody').innerHTML = (d.job.checkpoints || []).map(c => `
+          <tr>
+            <td class="mono">${esc(c.resource_name)}</td>
+            <td><span class="badge badge-${esc(c.status)}">${esc(c.status)}</span></td>
+            <td>${Number(c.record_offset || 0)}</td>
+            <td class="mono">${esc(c.after_cursor || '-')}</td>
+            <td class="mono">${esc((c.cursor_updated_at || '').slice(0, 19))}</td>
+          </tr>
+        `).join('');
+        document.getElementById('logsPre').textContent = (d.logs || []).map(l => `[${l.timestamp.slice(11,19)}] ${l.message}`).join('\n') || 'No logs.';
+      } catch (e) { showToast(`Load job failed: ${e.message}`, true); }
     }
 
     async function runSql() {
       const sql = document.getElementById('sqlInput').value;
-      const d = await api('/api/be2/clickhouse/query', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sql})});
-      document.getElementById('chPre').textContent = JSON.stringify(d, null, 2);
+      try {
+        const d = await api('/api/be2/clickhouse/query', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({sql})});
+        document.getElementById('chPre').textContent = JSON.stringify(d, null, 2);
+      } catch (e) {
+        document.getElementById('chPre').textContent = `SQL Error: ${e.message}`;
+        showToast(`SQL Error: ${e.message}`, true);
+      }
     }
 
     async function runView() {
       document.getElementById('sqlInput').value = "SELECT deal_id, dealname, amount, stage_label, pipeline_label, company_name, owner_name FROM v_hubspot_deal_pipeline LIMIT 15";
       await runSql();
+    }
+
+    async function runOwnerView() {
+      document.getElementById('sqlInput').value = "SELECT owner_id, owner_name, owner_email, deal_count, pipeline_value, won_value FROM v_hubspot_owner_summary";
+      await runSql();
+    }
+
+    async function previewMinio(key) {
+      try {
+        const d = await api(`/api/be2/minio/preview?key=${encodeURIComponent(key)}`);
+        document.getElementById('minioPreview').textContent = JSON.stringify(d, null, 2);
+      } catch (e) {
+        document.getElementById('minioPreview').textContent = `Preview Error: ${e.message}`;
+        showToast(`Preview failed: ${e.message}`, true);
+      }
     }
 
     async function refreshAll() {
@@ -201,11 +266,16 @@
       `).join('');
       if (selectedJob) await selectJob(selectedJob);
       try {
-        const mf = await api('/api/be2/minio/files?prefix=hubspot/');
+        const prefix = document.getElementById('minioPrefix').value || 'hubspot/';
+        const mf = await api(`/api/be2/minio/files?prefix=${encodeURIComponent(prefix)}`);
         const files = (mf.files || []).filter(f => f.key.endsWith('.parquet'));
         document.getElementById('kpiFiles').textContent = files.length;
         document.getElementById('minioBody').innerHTML = files.slice(0, 60).map(f => `
-          <tr><td class="mono">${esc(f.key)}</td><td>${Number(f.size_bytes || 0)} B</td></tr>
+          <tr>
+            <td class="mono">${esc(f.key)}</td>
+            <td>${Number(f.size_bytes || 0)} B</td>
+            <td><button class="sm sec" onclick="previewMinio('${esc(f.key)}')">Preview</button></td>
+          </tr>
         `).join('');
       } catch {}
       try {
