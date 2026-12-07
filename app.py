@@ -60,7 +60,10 @@ def create_app(config_name: str = None) -> Flask:
     api = create_api()
     # Initialize Flask-RESTX API
     api.init_app(app)
-    
+
+    from api.be2_routes import be2_bp
+    app.register_blueprint(be2_bp)
+
     # Root route
     @app.route('/')
     def index():
@@ -68,6 +71,7 @@ def create_app(config_name: str = None) -> Flask:
             "service": config.APP_TITLE,
             "version": config.APP_VERSION,
             "documentation": config.API_DOCS_PATH,
+            "console_ui": "/ui/",
             "health": "/health",
             "endpoints": {
                 "validate_credentials": "POST /api/scan/validate-credentials",

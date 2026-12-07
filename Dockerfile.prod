@@ -1,4 +1,4 @@
-FROM python:3.11-slim
+FROM mirror.gcr.io/library/python:3.11-slim
 
 # Set working directory
 WORKDIR /app
@@ -23,7 +23,7 @@ COPY . .
 
 # Set Python path
 ENV PYTHONPATH=/app
-ENV FLASK_ENV=prod
+ENV FLASK_ENV=production
 
 # Create necessary directories and set permissions
 RUN mkdir -p .dlt logs && \

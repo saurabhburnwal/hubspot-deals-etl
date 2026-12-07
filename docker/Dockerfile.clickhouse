@@ -1,0 +1,27 @@
+FROM mirror.gcr.io/library/debian:bookworm-slim
+
+ARG CH_VERSION=26.11.11.13
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates curl wget tzdata adduser procps locales \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN mkdir -p /tmp/ch && cd /tmp/ch \
+    && curl -4 -fsSL -O "https://packages.clickhouse.com/deb/pool/main/c/clickhouse/clickhouse-common-static_${CH_VERSION}_amd64.deb" \
+    && curl -4 -fsSL -O "https://packages.clickhouse.com/deb/pool/main/c/clickhouse/clickhouse-client_${CH_VERSION}_amd64.deb" \
+    && curl -4 -fsSL -O "https://packages.clickhouse.com/deb/pool/main/c/clickhouse/clickhouse-server_${CH_VERSION}_amd64.deb" \
+    && dpkg -i *.deb \
+    && rm -rf /tmp/ch
+
+RUN mkdir -p /etc/clickhouse-server/config.d /etc/clickhouse-server/users.d /var/lib/clickhouse /var/log/clickhouse-server \
+    && printf '<clickhouse>\n  <listen_host>0.0.0.0</listen_host>\n</clickhouse>\n' > /etc/clickhouse-server/config.d/listen.xml \
+    && chown -R clickhouse:clickhouse /var/lib/clickhouse /var/log/clickhouse-server /etc/clickhouse-server
+
+COPY clickhouse-entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
+
+EXPOSE 8123 9000 9009
+VOLUME /var/lib/clickhouse
+
+ENTRYPOINT ["/entrypoint.sh"]

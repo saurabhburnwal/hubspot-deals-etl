@@ -63,6 +63,24 @@ class Config:
     HUBSPOT_MAX_PAGES = int(os.environ.get('HUBSPOT_MAX_PAGES', 10000))        # safety stop
     HUBSPOT_TEST_DELAY_SECONDS = float(os.environ.get('HUBSPOT_TEST_DELAY_SECONDS', 0))  # testing only
 
+    # BE-2 MinIO + ClickHouse Lakehouse settings
+    MINIO_ENDPOINT = os.environ.get('MINIO_ENDPOINT', 'http://minio:9000')
+    MINIO_ACCESS_KEY = os.environ.get('MINIO_ACCESS_KEY', 'minioadmin')
+    MINIO_SECRET_KEY = os.environ.get('MINIO_SECRET_KEY', 'minioadmin123')
+    MINIO_BUCKET = os.environ.get('MINIO_BUCKET', 'glynac-datalake')
+
+    CLICKHOUSE_HOST = os.environ.get('CLICKHOUSE_HOST', 'clickhouse')
+    CLICKHOUSE_PORT = int(os.environ.get('CLICKHOUSE_PORT', 8123))
+    CLICKHOUSE_USER = os.environ.get('CLICKHOUSE_USER', 'default')
+    CLICKHOUSE_PASSWORD = os.environ.get('CLICKHOUSE_PASSWORD', 'clickhouse123')
+    CLICKHOUSE_DATABASE = os.environ.get('CLICKHOUSE_DATABASE', 'glynac')
+
+    BE2_STATE_DB_PATH = os.environ.get('BE2_STATE_DB_PATH', '/app/state/hubspot_be2.db')
+    BE2_MAX_WORKERS = int(os.environ.get('BE2_MAX_WORKERS', 4))
+    BE2_PAGE_SIZE = int(os.environ.get('BE2_PAGE_SIZE', 25))
+    BE2_BATCH_DELAY_SECONDS = float(os.environ.get('BE2_BATCH_DELAY_SECONDS', 0.1))
+    HUBSPOT_MOCK_URL = os.environ.get('HUBSPOT_MOCK_URL', 'http://hubspot_mock:8099')
+
     # Extraction service settings
     MAX_CONCURRENT_SCANS = int(os.environ.get('MAX_CONCURRENT_SCANS', 5))
     SCAN_TIMEOUT_HOURS = int(os.environ.get('SCAN_TIMEOUT_HOURS', 24))

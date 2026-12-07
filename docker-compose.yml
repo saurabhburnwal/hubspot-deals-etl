@@ -141,6 +141,20 @@ services:
       - HUBSPOT_TEST_DELAY_SECONDS=${HUBSPOT_TEST_DELAY_SECONDS:-0}
       - CONFIG_PASSWORD=${CONFIG_PASSWORD:-dev-config-password-change-me}
       - SERVICE_API_KEY=${SERVICE_API_KEY:-}
+      - MINIO_ENDPOINT=${MINIO_ENDPOINT:-http://minio:9000}
+      - MINIO_ACCESS_KEY=${MINIO_ACCESS_KEY:-minioadmin}
+      - MINIO_SECRET_KEY=${MINIO_SECRET_KEY:-minioadmin123}
+      - MINIO_BUCKET=${MINIO_BUCKET:-glynac-datalake}
+      - CLICKHOUSE_HOST=${CLICKHOUSE_HOST:-clickhouse}
+      - CLICKHOUSE_PORT=${CLICKHOUSE_PORT:-8123}
+      - CLICKHOUSE_USER=${CLICKHOUSE_USER:-default}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_PASSWORD:-clickhouse123}
+      - CLICKHOUSE_DATABASE=${CLICKHOUSE_DATABASE:-glynac}
+      - HUBSPOT_MOCK_URL=${HUBSPOT_MOCK_URL:-http://hubspot_mock:8099}
+      - BE2_STATE_DB_PATH=/app/state/hubspot_be2.db
+      - BE2_PAGE_SIZE=${BE2_PAGE_SIZE:-20}
+      - BE2_BATCH_DELAY_SECONDS=${BE2_BATCH_DELAY_SECONDS:-0.1}
+      - BE2_MAX_WORKERS=${BE2_MAX_WORKERS:-4}
       
       # Service Configuration
       - MAX_CONCURRENT_SCANS=3
@@ -160,9 +174,17 @@ services:
       - dlt_data_dev:/app/.dlt
       # Logs directory - bind mount for easy access in dev
       - ./logs:/app/logs
+      # Persistent BE-2 checkpoint state
+      - be2_state_dev:/app/state
     depends_on:
       postgres_dev:
         condition: service_healthy
+      minio:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+      hubspot_mock:
+        condition: service_started
     networks:
       - hubspot_deals_network
     healthcheck:
@@ -411,7 +433,80 @@ services:
     networks:
       - hubspot_deals_network
 
+  minio:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.minio
+    image: glynac-minio:latest
+    container_name: hubspot_minio
+    command: minio server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:-minioadmin123}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - hubspot_minio_data:/data
+    networks:
+      - hubspot_deals_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  clickhouse:
+    build:
+      context: ./docker
+      dockerfile: Dockerfile.clickhouse
+    image: glynac-clickhouse:latest
+    container_name: hubspot_clickhouse
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DATABASE:-glynac}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-clickhouse123}
+    ports:
+      - "8123:8123"
+      - "9002:9000"
+    volumes:
+      - hubspot_clickhouse_data:/var/lib/clickhouse
+    networks:
+      - hubspot_deals_network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8123/ping | grep -q Ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  hubspot_mock:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    container_name: hubspot_mock
+    command: ["python", "tests/mock_hubspot.py", "8099"]
+    environment:
+      - MOCK_DEAL_COUNT=${MOCK_DEAL_COUNT:-60}
+      - MOCK_429_EVERY=${MOCK_429_EVERY:-0}
+    ports:
+      - "8201:8099"
+    volumes:
+      - .:/app:cached
+    networks:
+      - hubspot_deals_network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8099/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
 volumes:
+  be2_state_dev:
+    driver: local
+  hubspot_minio_data:
+    driver: local
+  hubspot_clickhouse_data:
+    driver: local
   postgres_data_dev:
     name: hubspot_deals_postgres_data_dev
     driver: local

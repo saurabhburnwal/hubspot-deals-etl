@@ -13,7 +13,15 @@ marshmallow==3.20.1
 requests==2.31.0
 
 # Data processing and extraction
-dlt[postgres]==1.32.0
+dlt[postgres,filesystem,parquet]==1.32.0
+s3fs==2026.9.0
+fsspec==2026.9.0
+aiobotocore==3.10.0
+boto3==1.43.117
+botocore==1.43.117
+s3transfer==0.19.3
+pyarrow==18.1.0
+clickhouse-connect==0.8.11
 
 # Database driver
 psycopg2-binary==2.9.9

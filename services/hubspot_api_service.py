@@ -156,6 +156,7 @@ class HubSpotAPIService:
     DEALS_ENDPOINT = "/crm/v3/objects/deals"
     DEAL_PROPERTIES_ENDPOINT = "/crm/v3/properties/deals"
     DEAL_PIPELINES_ENDPOINT = "/crm/v3/pipelines/deals"
+    OWNERS_ENDPOINT = "/crm/v3/owners"
     ACCOUNT_INFO_ENDPOINT = "/account-info/v3/details"
     MAX_PAGE_SIZE = 100  # HubSpot hard limit for the list endpoint
 
@@ -497,6 +498,45 @@ class HubSpotAPIService:
             "GET", self.DEAL_PIPELINES_ENDPOINT, access_token, operation="get_deal_pipelines"
         )
         return data.get("results", [])
+
+    def get_objects_page(
+        self,
+        object_type: str,
+        access_token: str,
+        limit: int = 100,
+        after: Optional[str] = None,
+        properties: Optional[List[str]] = None,
+        archived: bool = False,
+        associations: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """Generic paginated getter for contacts, companies, deals, tickets, line_items, engagements."""
+        params: Dict[str, Any] = {
+            "limit": max(1, min(int(limit), self.MAX_PAGE_SIZE)),
+            "archived": str(bool(archived)).lower(),
+        }
+        if after:
+            params["after"] = after
+        if properties:
+            params["properties"] = ",".join(properties)
+        if associations:
+            params["associations"] = ",".join(associations)
+        return self._request(
+            "GET", f"/crm/v3/objects/{object_type}", access_token, params=params, operation=f"get_{object_type}"
+        )
+
+    def get_pipelines(self, object_type: str, access_token: str) -> List[Dict[str, Any]]:
+        """GET /crm/v3/pipelines/{object_type} (deals or tickets)."""
+        data = self._request(
+            "GET", f"/crm/v3/pipelines/{object_type}", access_token, operation=f"get_{object_type}_pipelines"
+        )
+        return data.get("results", [])
+
+    def get_owners(self, access_token: str, limit: int = 100, after: Optional[str] = None) -> Dict[str, Any]:
+        """GET /crm/v3/owners - paginated list of HubSpot owners."""
+        params: Dict[str, Any] = {"limit": max(1, min(int(limit), self.MAX_PAGE_SIZE))}
+        if after:
+            params["after"] = after
+        return self._request("GET", self.OWNERS_ENDPOINT, access_token, params=params, operation="get_owners")
 
     # ------------------------------------------------------------------ #
     # Credentials / diagnostics

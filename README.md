@@ -201,3 +201,22 @@ For production, set strong `SECRET_KEY`, `CONFIG_PASSWORD`, `DB_PASSWORD` and `S
 | Pause arrives after the scan already finished | Small portals finish in about 1 s; start the service with `HUBSPOT_TEST_DELAY_SECONDS=2 HUBSPOT_CHECKPOINT_INTERVAL=1` and use `filters.batchSize=1` to test. A pause that arrives after the last page completes the scan instead. |
 | Port 5432 already in use | Stop the local Postgres or change the published port in `docker-compose.yml` |
 | Logs | `docker logs -f hubspot_deals_service_dev` (JSON lines) |
+
+---
+
+## BE-2 Extension: dlt Parquet Lakehouse, ClickHouse Views & Crash Recovery
+
+In addition to the Postgres `/api/scan/*` endpoints above, `hubspot-deals-etl` includes the BE-2 Lakehouse pipeline (`api/be2_routes.py`, `services/hubspot_lakehouse.py`, `services/clickhouse_service.py`, `workers/hubspot_be2_worker.py`) exposing:
+
+- **8 Parallel HubSpot Resources** via `dlt.resource` + `ThreadPoolExecutor`: `contacts`, `companies`, `deals`, `tickets`, `line_items`, `engagements`, `pipelines`, `owners`, with incremental `updated_at` state tracked in `dlt.current.resource_state()` and SQLite (`BE2_STATE_DB_PATH`).
+- **MinIO Parquet Destination**: `dlt` filesystem destination writes compressed Parquet files under `/hubspot/{resource_name}/year=YYYY/month=MM/`.
+- **ClickHouse Tables & Analytical Views**: loads Parquet into ClickHouse `ReplacingMergeTree(_ingested_at)` tables and maintains curated views `v_hubspot_deal_pipeline` and `v_hubspot_owner_summary`.
+- **Execution Controls & Crash Recovery**: `/api/be2/jobs/start`, `/api/be2/jobs/<job_id>/pause`, `/api/be2/jobs/<job_id>/resume`, SQL/MinIO inspection endpoints, and Web Console at `/ui/`.
+
+### Quick Verification (BE-2)
+```bash
+docker compose up -d --build
+docker exec hubspot_deals_service_dev python -m unittest discover -s tests -v
+python3 scripts/e2e_be2_test.py http://localhost:5200
+```
+

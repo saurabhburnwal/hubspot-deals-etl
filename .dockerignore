@@ -48,7 +48,6 @@ docs/
 LICENSE
 
 # Testing
-tests/
 .pytest_cache/
 htmlcov/
 

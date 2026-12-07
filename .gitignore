@@ -12,13 +12,17 @@ __pycache__/
 venv/
 .pytest_cache/
 
-# DLT / runtime
+# DLT / runtime state / DBs / logs
 .dlt/
+state/
 logs/
 *.log
+*.db
+*.sqlite*
 !test-results/*.log
 
-# OS / IDE
+# OS / IDE / temp
 .DS_Store
 .vscode/
 .idea/
+.playwright-mcp/
